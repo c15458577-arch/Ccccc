@@ -1,472 +1,903 @@
 <!DOCTYPE html>
-<html lang="zh-Hant">
+<html lang="zh-Hant" class="dark">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Colormatching 調色窮舉計算器</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Noto Sans TC"', 'Inter', 'system-ui', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'ui-monospace', 'SFMono-Regular', 'monospace'],
+          },
+        },
+      },
+    };
+  </script>
   <style>
-    :root {
-      --bg: #0f1117;
-      --panel: #171a24;
-      --panel-2: #1e2330;
-      --text: #eef1f7;
-      --muted: #9aa3b8;
-      --border: #2c3345;
-      --accent: #6c5fc3;
-      --accent-2: #8c7fe6;
-      --good: #22c55e;
-      --warn: #eab308;
+    /* 自訂捲軸與深色調工作台細節 */
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: #0f131a; }
+    ::-webkit-scrollbar-thumb { background: #273041; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #3b4861; }
+
+    .checkerboard {
+      background-image:
+        linear-gradient(45deg, #252b36 25%, transparent 25%),
+        linear-gradient(-45deg, #252b36 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, #252b36 75%),
+        linear-gradient(-45deg, transparent 75%, #252b36 75%);
+      background-size: 16px 16px;
+      background-position: 0 0, 0 8px, 8px -8px, -8px 0;
     }
-    * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans TC", sans-serif;
-      background: var(--bg);
-      color: var(--text);
-      line-height: 1.5;
+
+    @keyframes pulseGlow {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(99, 102, 241, 0.35); }
+      50% { box-shadow: 0 0 0 6px rgba(99, 102, 241, 0); }
     }
-    .wrap {
-      max-width: 1120px;
-      margin: 0 auto;
-      padding: 24px 18px 56px;
+    .running-glow {
+      animation: pulseGlow 1.6s infinite;
     }
-    h1 { margin: 0 0 6px; font-size: 1.6rem; }
-    .sub { color: var(--muted); margin: 0 0 20px; font-size: 0.95rem; }
-    .grid-main {
-      display: grid;
-      grid-template-columns: 360px 1fr;
-      gap: 18px;
-      align-items: start;
-    }
-    @media (max-width: 900px) {
-      .grid-main { grid-template-columns: 1fr; }
-    }
-    .card {
-      background: var(--panel);
-      border: 1px solid var(--border);
-      border-radius: 14px;
-      padding: 18px;
-    }
-    .card + .card { margin-top: 14px; }
-    .card h2 {
-      margin: 0 0 12px;
-      font-size: 1.05rem;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-    }
-    .controls { display: grid; gap: 12px; }
-    label { font-size: 0.88rem; color: var(--muted); display: block; margin-bottom: 4px; }
-    .hex-row { display: flex; gap: 8px; align-items: center; }
-    input[type="color"] {
-      width: 52px; height: 42px; border: 1px solid var(--border);
-      border-radius: 8px; background: transparent; cursor: pointer; padding: 2px;
-    }
-    input[type="text"], input[type="number"] {
-      width: 100%; padding: 10px 12px; border-radius: 8px;
-      border: 1px solid var(--border); background: var(--panel-2);
-      color: var(--text); font-size: 0.95rem;
-    }
-    .row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-    button {
-      cursor: pointer; border: none; border-radius: 9px;
-      padding: 10px 14px; font-weight: 600; font-size: 0.94rem;
-      background: var(--accent); color: #fff; transition: 0.15s;
-    }
-    button:hover { background: var(--accent-2); }
-    button.secondary {
-      background: var(--panel-2); color: var(--text); border: 1px solid var(--border);
-    }
-    button.secondary:hover { background: #272e40; }
-    .swatch-compare {
-      display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px;
-    }
-    .swatch {
-      border-radius: 10px; padding: 14px; border: 1px solid var(--border);
-      min-height: 92px; display: flex; flex-direction: column; justify-content: space-between;
-      text-shadow: 0 1px 2px rgba(0,0,0,0.65);
-    }
-    .swatch-title { font-size: 0.8rem; opacity: 0.9; }
-    .swatch-hex { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-weight: 700; font-size: 1.05rem; }
-    .kpi-grid {
-      display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 12px;
-    }
-    .kpi {
-      background: var(--panel-2); border: 1px solid var(--border);
-      border-radius: 10px; padding: 10px 12px;
-    }
-    .kpi .k { font-size: 0.78rem; color: var(--muted); }
-    .kpi .v { font-size: 1.15rem; font-weight: 700; margin-top: 2px; }
-    .keypad { display: grid; gap: 8px; margin-top: 8px; }
-    .keypad-top { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
-    .keypad-bot { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
-    .key {
-      border-radius: 10px; padding: 10px 8px; border: 1px solid rgba(255,255,255,0.16);
-      position: relative; min-height: 76px; display: flex; flex-direction: column;
-      justify-content: space-between; text-shadow: 0 1px 2px rgba(0,0,0,0.75);
-    }
-    .key .pos { font-size: 0.72rem; opacity: 0.9; }
-    .key .name { font-size: 0.82rem; font-weight: 700; }
-    .key .drops {
-      align-self: flex-start; margin-top: 4px; background: rgba(0,0,0,0.55);
-      color: #fff; padding: 2px 7px; border-radius: 999px; font-size: 0.78rem; font-weight: 700;
-    }
-    table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
-    th, td {
-      padding: 9px 8px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: middle;
-    }
-    th { color: var(--muted); font-weight: 600; font-size: 0.82rem; }
-    tr.active-row { background: rgba(108, 95, 195, 0.18); }
-    tr:hover { background: rgba(255,255,255,0.03); cursor: pointer; }
-    .mini-swatch {
-      display: inline-block; width: 14px; height: 14px; border-radius: 4px;
-      vertical-align: -2px; margin-right: 6px; border: 1px solid rgba(255,255,255,0.25);
-    }
-    .pill {
-      display: inline-block; padding: 2px 7px; margin: 2px 4px 2px 0;
-      border-radius: 6px; background: var(--panel-2); border: 1px solid var(--border);
-      font-size: 0.82rem;
-    }
-    .steps {
-      background: var(--panel-2); border: 1px solid var(--border);
-      border-radius: 10px; padding: 12px 14px; font-size: 0.9rem; white-space: pre-line;
-    }
-    .meta { color: var(--muted); font-size: 0.84rem; margin-top: 8px; }
-    .badge-good { color: var(--good); }
-    .badge-warn { color: var(--warn); }
   </style>
 </head>
-<body>
-  <div class="wrap">
-    <h1>Colormatching 調色窮舉計算器</h1>
-    <p class="sub">依 9 種基礎顏料、吸光度混色公式（0.82 exp + 0.18 線性）與 CIELAB ΔE 窮舉最佳配方</p>
+<body class="bg-[#0b0e14] text-slate-100 min-h-screen antialiased selection:bg-indigo-500/30 selection:text-indigo-200">
+  <div class="max-w-[1440px] mx-auto px-4 sm:px-6 py-6 space-y-6">
+    <!-- 頂部標題列 -->
+    <header class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 border-b border-slate-800/80 pb-5">
+      <div class="space-y-1.5">
+        <div class="inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-indigo-500/10 border border-indigo-500/30 text-indigo-300 text-xs font-medium">
+          <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+          <span>CIELAB (D65) · CIE76 · 吸光度混色引擎</span>
+        </div>
+        <h1 class="text-2xl sm:text-3xl font-bold tracking-tight text-white">
+          Colormatching 調色窮舉計算器
+        </h1>
+        <p class="text-sm text-slate-400">
+          針對網頁遊戲混色配方設計的瀏覽器端窮舉求解器，自動尋找最小 ΔE 的滴數組合與按鍵操作順序。
+        </p>
+      </div>
 
-    <div class="grid-main">
-      <div>
-        <div class="card">
-          <h2>目標設定</h2>
-          <div class="controls">
+      <!-- 目標色碼控制區 -->
+      <div class="flex flex-wrap items-center gap-3 bg-[#121722] border border-slate-800 rounded-2xl p-3">
+        <div class="relative">
+          <input
+            id="colorPicker"
+            type="color"
+            value="#6C5FC3"
+            aria-label="選擇目標顏色"
+            class="w-12 h-11 rounded-xl cursor-pointer bg-transparent border border-slate-700 p-0.5"
+          />
+        </div>
+        <div class="flex flex-col">
+          <label for="hexInput" class="text-[11px] uppercase tracking-wider text-slate-400 font-medium">
+            目標色碼 (Hex)
+          </label>
+          <div class="flex items-center gap-1.5">
+            <span class="text-slate-500 font-mono text-sm">#</span>
+            <input
+              id="hexInput"
+              type="text"
+              value="6C5FC3"
+              maxlength="7"
+              class="w-24 bg-[#0b0e14] border border-slate-700 focus:border-indigo-500 focus:outline-none rounded-lg px-2.5 py-1.5 font-mono text-sm text-white uppercase"
+            />
+          </div>
+        </div>
+        <button
+          id="randomBtn"
+          type="button"
+          class="px-3 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-medium text-slate-200 transition cursor-pointer"
+        >
+          隨機色碼
+        </button>
+        <button
+          id="runBtn"
+          type="button"
+          class="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 active:bg-indigo-700 text-white text-sm font-semibold shadow-lg shadow-indigo-600/25 transition cursor-pointer"
+        >
+          開始窮舉
+        </button>
+      </div>
+    </header>
+
+    <!-- 進度條與狀態列 -->
+    <section id="statusCard" class="bg-[#121722] border border-slate-800 rounded-2xl p-4 space-y-2.5">
+      <div class="flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm">
+        <div class="flex items-center gap-2.5">
+          <span id="statusBadge" class="px-2.5 py-0.5 rounded-full bg-slate-800 text-slate-300 font-medium">
+            待命
+          </span>
+          <span id="statusText" class="text-slate-300">準備就緒，點擊「開始窮舉」計算最佳配方。</span>
+        </div>
+        <div class="flex flex-wrap items-center gap-4 font-mono text-xs text-slate-400">
+          <span>組合數: <strong id="comboCount" class="text-slate-200">-</strong></span>
+          <span>已評估: <strong id="evalCount" class="text-slate-200">0</strong></span>
+          <span>耗時: <strong id="elapsedTime" class="text-slate-200">0.00s</strong></span>
+        </div>
+      </div>
+      <div class="w-full h-2.5 rounded-full bg-[#0b0e14] overflow-hidden border border-slate-800">
+        <div id="progressBar" class="h-full w-0 bg-gradient-to-r from-indigo-500 via-sky-400 to-emerald-400 transition-all duration-150"></div>
+      </div>
+    </section>
+
+    <!-- 主工作台：左欄參數與顏料、右欄結果與視覺化 -->
+    <main class="grid grid-cols-1 xl:grid-cols-12 gap-6">
+      <!-- 左側：約束條件與 9 種基礎顏料 (5 cols) -->
+      <div class="xl:col-span-5 space-y-6">
+        <!-- 窮舉約束設定 -->
+        <section class="bg-[#121722] border border-slate-800 rounded-2xl p-5 space-y-4">
+          <div class="flex items-center justify-between">
+            <h2 class="text-base font-semibold text-white">窮舉約束條件</h2>
+            <button
+              id="resetParamsBtn"
+              type="button"
+              class="text-xs text-indigo-400 hover:text-indigo-300 transition cursor-pointer"
+            >
+              重設預設值
+            </button>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div class="bg-[#0b0e14] border border-slate-800 rounded-xl p-3.5 space-y-2">
+              <div class="flex items-center justify-between text-xs">
+                <label for="maxDropsRange" class="text-slate-300 font-medium">最大總滴數 (N)</label>
+                <span id="maxDropsVal" class="font-mono text-indigo-300 font-semibold">10</span>
+              </div>
+              <input id="maxDropsRange" type="range" min="2" max="15" value="10" class="w-full accent-indigo-500 cursor-pointer" />
+              <p class="text-[11px] text-slate-500">範圍 1 ~ N；N ≤ 10 時窮舉極快。</p>
+            </div>
+
+            <div class="bg-[#0b0e14] border border-slate-800 rounded-xl p-3.5 space-y-2">
+              <div class="flex items-center justify-between text-xs">
+                <label for="minColorsRange" class="text-slate-300 font-medium">最少混合色數</label>
+                <span id="minColorsVal" class="font-mono text-indigo-300 font-semibold">2</span>
+              </div>
+              <input id="minColorsRange" type="range" min="1" max="9" value="2" class="w-full accent-indigo-500 cursor-pointer" />
+              <p class="text-[11px] text-slate-500">至少需混合幾種不同顏料（1 ~ 9）。</p>
+            </div>
+          </div>
+
+          <div class="bg-[#0b0e14]/80 border border-slate-800/90 rounded-xl p-3 text-xs text-slate-400 leading-relaxed space-y-1">
+            <div class="font-medium text-slate-300">混色公式</div>
+            <div class="font-mono text-[11px] text-indigo-300/90 break-all">
+              abs = -ln(max(v, 0.02))<br />
+              out = 0.82 * exp(-sum(abs_i * c_i) / N) + 0.18 * (sum(v_i * c_i) / N)
+            </div>
+          </div>
+        </section>
+
+        <!-- 9 種基礎顏料微調 -->
+        <section class="bg-[#121722] border border-slate-800 rounded-2xl p-5 space-y-4">
+          <div class="flex items-center justify-between">
             <div>
-              <label for="hexInput">目標 Hex 色碼</label>
-              <div class="hex-row">
-                <input type="color" id="colorPicker" value="#6c5fc3" />
-                <input type="text" id="hexInput" value="#6C5FC3" maxlength="7" placeholder="#6C5FC3" />
-              </div>
+              <h2 class="text-base font-semibold text-white">基礎顏料校準（9 色）</h2>
+              <p class="text-xs text-slate-400 mt-0.5">可點擊色票微調校準色碼，修改後會自動重新計算。</p>
             </div>
-            <div class="row-2">
-              <div>
-                <label for="maxDrops">最大總滴數 (N)</label>
-                <input type="number" id="maxDrops" value="10" min="2" max="14" />
-              </div>
-              <div>
-                <label for="minColors">最少不同顏色數</label>
-                <input type="number" id="minColors" value="2" min="2" max="9" />
-              </div>
-            </div>
-            <div class="row-2">
-              <button id="calcBtn">開始窮舉計算</button>
-              <button id="copyBtn" class="secondary">複製操作步驟</button>
-            </div>
+            <button
+              id="resetPigmentsBtn"
+              type="button"
+              class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200 transition cursor-pointer"
+            >
+              還原 9 色
+            </button>
           </div>
 
-          <div class="swatch-compare">
-            <div class="swatch" id="targetSwatch">
-              <div class="swatch-title">目標色 (Target)</div>
-              <div class="swatch-hex" id="targetHexLabel">#6C5FC3</div>
-            </div>
-            <div class="swatch" id="predSwatch">
-              <div class="swatch-title">預估混色 (Predicted)</div>
-              <div class="swatch-hex" id="predHexLabel">-</div>
-            </div>
-          </div>
-
-          <div class="kpi-grid">
-            <div class="kpi">
-              <div class="k">CIELAB ΔE</div>
-              <div class="v" id="kpiDe">-</div>
-            </div>
-            <div class="kpi">
-              <div class="k">總滴數 / 色數</div>
-              <div class="v" id="kpiDrops">-</div>
-            </div>
-            <div class="kpi">
-              <div class="k">搜尋耗時</div>
-              <div class="v" id="kpiTime">-</div>
-            </div>
-          </div>
-          <div class="meta" id="searchMeta">尚未計算</div>
-        </div>
-
-        <div class="card">
-          <h2>操作步驟</h2>
-          <div class="steps" id="stepsBox">等待計算...</div>
-        </div>
+          <div id="pigmentsList" class="space-y-2"></div>
+        </section>
       </div>
 
-      <div>
-        <div class="card">
-          <h2>按鍵矩陣視覺化（選取配方滴數）</h2>
-          <div class="keypad">
-            <div class="keypad-top" id="keypadTop"></div>
-            <div class="keypad-bot" id="keypadBot"></div>
+      <!-- 右側：對比看板、按鍵矩陣、配方詳情與 Top 10 (7 cols) -->
+      <div class="xl:col-span-7 space-y-6">
+        <!-- 色塊並排對比與指標 -->
+        <section class="bg-[#121722] border border-slate-800 rounded-2xl p-5 space-y-5">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <h2 class="text-base font-semibold text-white">色差對比與配方詳情</h2>
+            <div class="flex items-center gap-2">
+              <span id="rankBadge" class="px-2.5 py-1 rounded-lg bg-indigo-500/15 border border-indigo-500/30 text-indigo-300 text-xs font-semibold">
+                #1 最佳配方
+              </span>
+              <span id="deBadge" class="px-3 py-1 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 font-mono text-sm font-bold">
+                ΔE = --
+              </span>
+            </div>
           </div>
-        </div>
 
-        <div class="card">
-          <h2>Top 10 最佳配方（依 ΔE 排序）</h2>
-          <table>
-            <thead>
-              <tr>
-                <th>#</th>
-                <th>ΔE</th>
-                <th>預估色</th>
-                <th>N / 色數</th>
-                <th>配方組合</th>
-              </tr>
-            </thead>
-            <tbody id="resultBody"></tbody>
-          </table>
-        </div>
+          <!-- 並排色塊 -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div class="rounded-2xl overflow-hidden border border-slate-700/80 bg-[#0b0e14]">
+              <div id="targetSwatch" class="h-28 sm:h-32 w-full transition-colors duration-200" style="background-color: #6C5FC3;"></div>
+              <div class="p-3.5 flex items-center justify-between">
+                <div>
+                  <div class="text-xs text-slate-400">目標色碼</div>
+                  <div id="targetHexLabel" class="font-mono text-base font-semibold text-white">#6C5FC3</div>
+                </div>
+                <div id="targetLabLabel" class="font-mono text-[11px] text-slate-400 text-right">L* -- a* -- b* --</div>
+              </div>
+            </div>
+
+            <div class="rounded-2xl overflow-hidden border border-slate-700/80 bg-[#0b0e14]">
+              <div id="mixedSwatch" class="h-28 sm:h-32 w-full transition-colors duration-200 checkerboard"></div>
+              <div class="p-3.5 flex items-center justify-between">
+                <div>
+                  <div class="text-xs text-slate-400">預估混合色</div>
+                  <div id="mixedHexLabel" class="font-mono text-base font-semibold text-white">--</div>
+                </div>
+                <div id="mixedLabLabel" class="font-mono text-[11px] text-slate-400 text-right">L* -- a* -- b* --</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 遊戲按鍵矩陣視覺化（上排 5 鍵 / 下排 4 鍵） -->
+          <div class="bg-[#0b0e14] border border-slate-800 rounded-2xl p-4 space-y-4">
+            <div class="flex items-center justify-between">
+              <div class="text-xs font-semibold text-slate-300 uppercase tracking-wider">
+                遊戲按鍵矩陣視覺化
+              </div>
+              <div id="summaryDrops" class="text-xs font-mono text-slate-400">
+                總滴數: 0 · 混色數: 0
+              </div>
+            </div>
+
+            <!-- 上排 5 鍵 -->
+            <div id="topRowMatrix" class="grid grid-cols-2 sm:grid-cols-5 gap-2.5"></div>
+            <!-- 下排 4 鍵 -->
+            <div id="bottomRowMatrix" class="grid grid-cols-2 sm:grid-cols-4 gap-2.5"></div>
+          </div>
+
+          <!-- 操作步驟與複製 -->
+          <div class="bg-[#0b0e14] border border-slate-800 rounded-2xl p-4 space-y-3">
+            <div class="flex items-center justify-between gap-2">
+              <h3 class="text-sm font-semibold text-white">具體操作步驟</h3>
+              <button
+                id="copyStepsBtn"
+                type="button"
+                class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-medium text-slate-200 transition cursor-pointer"
+              >
+                一鍵複製步驟
+              </button>
+            </div>
+            <ol id="stepsList" class="list-decimal list-inside space-y-1.5 text-sm text-slate-300"></ol>
+            <div id="copyToast" class="hidden text-xs text-emerald-400 font-medium">已複製操作步驟至剪貼簿！</div>
+          </div>
+        </section>
+
+        <!-- Top 10 最小 dE 配方清單 -->
+        <section class="bg-[#121722] border border-slate-800 rounded-2xl p-5 space-y-4">
+          <div class="flex items-center justify-between">
+            <div>
+              <h2 class="text-base font-semibold text-white">Top 10 最佳配方排行榜</h2>
+              <p class="text-xs text-slate-400 mt-0.5">點擊任一配方即可切換上方對比、按鍵矩陣與操作步驟。</p>
+            </div>
+            <span id="resultCountTag" class="text-xs font-mono text-slate-400">0 筆結果</span>
+          </div>
+
+          <div id="topList" class="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div class="col-span-full text-center py-8 text-sm text-slate-500">
+              尚未執行窮舉計算。
+            </div>
+          </div>
+        </section>
       </div>
-    </div>
+    </main>
   </div>
 
   <script>
-    const PIGMENTS = [
-      { id: 0, row: 'top', pos: '上排左 1', name: '黃色', en: 'Yellow', hex: '#FFDA00' },
-      { id: 1, row: 'top', pos: '上排左 2', name: '金色', en: 'Gold', hex: '#E3A62A' },
-      { id: 2, row: 'top', pos: '上排左 3', name: '紅色', en: 'Red', hex: '#DC2A1E' },
-      { id: 3, row: 'top', pos: '上排左 4', name: '洋紅', en: 'Magenta', hex: '#D91F7A' },
-      { id: 4, row: 'top', pos: '上排左 5', name: '紫色', en: 'Violet', hex: '#5A2FC8' },
-      { id: 5, row: 'bot', pos: '下排左 1', name: '鈷藍', en: 'Cobalt', hex: '#1D4EC6' },
-      { id: 6, row: 'bot', pos: '下排左 2', name: '青綠', en: 'Teal', hex: '#16BFA3' },
-      { id: 7, row: 'bot', pos: '下排左 3', name: '白色', en: 'White', hex: '#F6F3EE' },
-      { id: 8, row: 'bot', pos: '下排左 4', name: '黑色', en: 'Black', hex: '#2A2A30' }
+    /**
+     * 預設 9 種基礎顏料（按鍵位置、名稱、英文、Hex）
+     */
+    const DEFAULT_PIGMENTS = [
+      { id: 0, row: 'top',    pos: '上排左 1', name: '黃色', en: 'Yellow',  hex: '#FFDA00' },
+      { id: 1, row: 'top',    pos: '上排左 2', name: '金色',   en: 'Gold',    hex: '#E3A62A' },
+      { id: 2, row: 'top',    pos: '上排左 3', name: '紅色',   en: 'Red',     hex: '#DC2A1E' },
+      { id: 3, row: 'top',    pos: '上排左 4', name: '洋紅',   en: 'Magenta', hex: '#D91F7A' },
+      { id: 4, row: 'top',    pos: '上排左 5', name: '紫色',   en: 'Violet',  hex: '#5A2FC8' },
+      { id: 5, row: 'bottom', pos: '下排左 1', name: '鈷藍',   en: 'Cobalt',  hex: '#1D4EC6' },
+      { id: 6, row: 'bottom', pos: '下排左 2', name: '青綠',   en: 'Teal',    hex: '#16BFA3' },
+      { id: 7, row: 'bottom', pos: '下排左 3', name: '白色',   en: 'White',   hex: '#F6F3EE' },
+      { id: 8, row: 'bottom', pos: '下排左 4', name: '黑色',   en: 'Black',   hex: '#2A2A30' },
     ];
 
+    let pigments = DEFAULT_PIGMENTS.map(p => ({ ...p }));
+    let topResults = [];
+    let selectedRank = 0;
+    let searchToken = 0; // 用於取消過期的非同步窮舉
+
+    // DOM 元素快取
+    const els = {
+      colorPicker: document.getElementById('colorPicker'),
+      hexInput: document.getElementById('hexInput'),
+      randomBtn: document.getElementById('randomBtn'),
+      runBtn: document.getElementById('runBtn'),
+      resetParamsBtn: document.getElementById('resetParamsBtn'),
+      resetPigmentsBtn: document.getElementById('resetPigmentsBtn'),
+      maxDropsRange: document.getElementById('maxDropsRange'),
+      maxDropsVal: document.getElementById('maxDropsVal'),
+      minColorsRange: document.getElementById('minColorsRange'),
+      minColorsVal: document.getElementById('minColorsVal'),
+      pigmentsList: document.getElementById('pigmentsList'),
+      statusBadge: document.getElementById('statusBadge'),
+      statusText: document.getElementById('statusText'),
+      comboCount: document.getElementById('comboCount'),
+      evalCount: document.getElementById('evalCount'),
+      elapsedTime: document.getElementById('elapsedTime'),
+      progressBar: document.getElementById('progressBar'),
+      rankBadge: document.getElementById('rankBadge'),
+      deBadge: document.getElementById('deBadge'),
+      targetSwatch: document.getElementById('targetSwatch'),
+      targetHexLabel: document.getElementById('targetHexLabel'),
+      targetLabLabel: document.getElementById('targetLabLabel'),
+      mixedSwatch: document.getElementById('mixedSwatch'),
+      mixedHexLabel: document.getElementById('mixedHexLabel'),
+      mixedLabLabel: document.getElementById('mixedLabLabel'),
+      topRowMatrix: document.getElementById('topRowMatrix'),
+      bottomRowMatrix: document.getElementById('bottomRowMatrix'),
+      summaryDrops: document.getElementById('summaryDrops'),
+      stepsList: document.getElementById('stepsList'),
+      copyStepsBtn: document.getElementById('copyStepsBtn'),
+      copyToast: document.getElementById('copyToast'),
+      topList: document.getElementById('topList'),
+      resultCountTag: document.getElementById('resultCountTag'),
+    };
+
+    /**
+     * Hex 解析與格式化
+     */
+    function normalizeHex(input) {
+      const cleaned = String(input || '').trim().replace(/^#/, '');
+      if (!/^[0-9a-fA-F]{6}$/.test(cleaned)) return null;
+      return '#' + cleaned.toUpperCase();
+    }
+
     function hexToRgb(hex) {
-      const clean = hex.replace('#', '').trim();
-      if (!/^[0-9a-fA-F]{6}$/.test(clean)) return null;
-      return [
-        parseInt(clean.slice(0, 2), 16),
-        parseInt(clean.slice(2, 4), 16),
-        parseInt(clean.slice(4, 6), 16)
-      ];
+      const clean = normalizeHex(hex) || '#000000';
+      return {
+        r: parseInt(clean.slice(1, 3), 16),
+        g: parseInt(clean.slice(3, 5), 16),
+        b: parseInt(clean.slice(5, 7), 16),
+      };
     }
 
-    function rgbToHex([r, g, b]) {
-      const toH = (n) => Math.max(0, Math.min(255, Math.round(n))).toString(16).padStart(2, '0').toUpperCase();
-      return '#' + toH(r) + toH(g) + toH(b);
+    function rgbToHex(r, g, b) {
+      const clamp = v => Math.max(0, Math.min(255, Math.round(v)));
+      return (
+        '#' +
+        [clamp(r), clamp(g), clamp(b)]
+          .map(v => v.toString(16).padStart(2, '0'))
+          .join('')
+          .toUpperCase()
+      );
     }
 
-    function srgbToLinear(c) {
-      return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+    /**
+     * sRGB (0~255) -> CIELAB (D65)
+     */
+    function rgbToLab(r, g, b) {
+      let rn = r / 255;
+      let gn = g / 255;
+      let bn = b / 255;
+
+      rn = rn > 0.04045 ? Math.pow((rn + 0.055) / 1.055, 2.4) : rn / 12.92;
+      gn = gn > 0.04045 ? Math.pow((gn + 0.055) / 1.055, 2.4) : gn / 12.92;
+      bn = bn > 0.04045 ? Math.pow((bn + 0.055) / 1.055, 2.4) : bn / 12.92;
+
+      // sRGB to XYZ (D65)
+      const x = (rn * 0.4124564 + gn * 0.3575761 + bn * 0.1804375) / 0.95047;
+      const y = (rn * 0.2126729 + gn * 0.7151522 + bn * 0.0721750) / 1.00000;
+      const z = (rn * 0.0193339 + gn * 0.1191920 + bn * 0.9503041) / 1.08883;
+
+      const eps = 216 / 24389;
+      const kappa = 24389 / 27;
+      const f = t => (t > eps ? Math.cbrt(t) : (kappa * t + 16) / 116);
+
+      const fx = f(x);
+      const fy = f(y);
+      const fz = f(z);
+
+      return {
+        L: 116 * fy - 16,
+        a: 500 * (fx - fy),
+        b: 200 * (fy - fz),
+      };
     }
 
-    function rgbToLab([r, g, b]) {
-      const rl = srgbToLinear(r / 255);
-      const gl = srgbToLinear(g / 255);
-      const bl = srgbToLinear(b / 255);
-
-      let x = (rl * 0.4124564 + gl * 0.3575761 + bl * 0.1804375) / 0.95047;
-      let y = (rl * 0.2126729 + gl * 0.7151522 + bl * 0.0721750) / 1.00000;
-      let z = (rl * 0.0193339 + gl * 0.1191920 + bl * 0.9503041) / 1.08883;
-
-      const f = (t) => t > 0.008856 ? Math.cbrt(t) : (7.787 * t) + (16 / 116);
-      x = f(x); y = f(y); z = f(z);
-
-      return [(116 * y) - 16, 500 * (x - y), 200 * (y - z)];
-    }
-
-    function deltaE(lab1, lab2) {
-      const dL = lab1[0] - lab2[0];
-      const da = lab1[1] - lab2[1];
-      const db = lab1[2] - lab2[2];
+    function deltaE76(lab1, lab2) {
+      const dL = lab1.L - lab2.L;
+      const da = lab1.a - lab2.a;
+      const db = lab1.b - lab2.b;
       return Math.sqrt(dL * dL + da * da + db * db);
     }
 
-    const PIGMENT_DATA = PIGMENTS.map((p) => {
-      const rgb = hexToRgb(p.hex);
-      const v = rgb.map((c) => c / 255);
-      const abs = v.map((c) => -Math.log(Math.max(c, 0.02)));
-      return { ...p, rgb, v, abs };
-    });
-
-    function mixCounts(counts, totalN) {
-      const rgb = [0, 0, 0];
-      for (let ch = 0; ch < 3; ch++) {
-        let sumAbs = 0;
-        let sumV = 0;
-        for (let i = 0; i < counts.length; i++) {
-          const c = counts[i];
-          if (c > 0) {
-            sumAbs += PIGMENT_DATA[i].abs[ch] * c;
-            sumV += PIGMENT_DATA[i].v[ch] * c;
-          }
-        }
-        const res = 0.82 * Math.exp(-sumAbs / totalN) + 0.18 * (sumV / totalN);
-        rgb[ch] = Math.max(0, Math.min(255, res * 255));
-      }
-      return rgb;
+    /**
+     * 預計算各顏料的 v (0~1) 與吸光度 abs = -ln(max(v, 0.02))
+     */
+    function buildPigmentTables() {
+      return pigments.map(p => {
+        const { r, g, b } = hexToRgb(p.hex);
+        const vr = r / 255;
+        const vg = g / 255;
+        const vb = b / 255;
+        return {
+          vr, vg, vb,
+          absR: -Math.log(Math.max(vr, 0.02)),
+          absG: -Math.log(Math.max(vg, 0.02)),
+          absB: -Math.log(Math.max(vb, 0.02)),
+        };
+      });
     }
 
-    function solveExhaustive(targetRgb, maxDrops, minColors) {
-      const t0 = performance.now();
-      const targetLab = rgbToLab(targetRgb);
-      const counts = new Array(PIGMENT_DATA.length).fill(0);
-      const topK = [];
-      let evaluated = 0;
+    /**
+     * 依滴數陣列 counts 計算混色結果
+     * out = 0.82 * exp(-sum(abs_i * c_i) / N) + 0.18 * (sum(v_i * c_i) / N)
+     */
+    function mixCounts(counts, tables, totalDrops) {
+      let sumAbsR = 0, sumAbsG = 0, sumAbsB = 0;
+      let sumVR = 0, sumVG = 0, sumVB = 0;
 
-      function pushCandidate(totalN, colorCount) {
-        evaluated++;
-        const predRgb = mixCounts(counts, totalN);
-        const de = deltaE(targetLab, rgbToLab(predRgb));
-        const recipe = [];
-        for (let i = 0; i < counts.length; i++) {
-          if (counts[i] > 0) recipe.push({ pigment: PIGMENT_DATA[i], drops: counts[i] });
-        }
-        topK.push({ de, predRgb, predHex: rgbToHex(predRgb), totalN, colorCount, counts: counts.slice(), recipe });
-        topK.sort((a, b) => a.de - b.de);
-        if (topK.length > 10) topK.pop();
+      for (let i = 0; i < counts.length; i++) {
+        const c = counts[i];
+        if (c === 0) continue;
+        const t = tables[i];
+        sumAbsR += t.absR * c;
+        sumAbsG += t.absG * c;
+        sumAbsB += t.absB * c;
+        sumVR += t.vr * c;
+        sumVG += t.vg * c;
+        sumVB += t.vb * c;
       }
 
-      function dfs(idx, remaining, usedColors) {
-        if (idx === PIGMENT_DATA.length - 1) {
+      const outR = (0.82 * Math.exp(-sumAbsR / totalDrops) + 0.18 * (sumVR / totalDrops)) * 255;
+      const outG = (0.82 * Math.exp(-sumAbsG / totalDrops) + 0.18 * (sumVG / totalDrops)) * 255;
+      const outB = (0.82 * Math.exp(-sumAbsB / totalDrops) + 0.18 * (sumVB / totalDrops)) * 255;
+
+      const r = Math.max(0, Math.min(255, outR));
+      const g = Math.max(0, Math.min(255, outG));
+      const b = Math.max(0, Math.min(255, outB));
+
+      return { r, g, b, hex: rgbToHex(r, g, b), lab: rgbToLab(r, g, b) };
+    }
+
+    /**
+     * 計算 Stars-and-Bars 組合總數：sum_{N=1..maxDrops} C(N + k - 1, k - 1)
+     */
+    function nCr(n, r) {
+      if (r < 0 || r > n) return 0;
+      if (r === 0 || r === n) return 1;
+      r = Math.min(r, n - r);
+      let res = 1;
+      for (let i = 1; i <= r; i++) {
+        res = (res * (n - r + i)) / i;
+      }
+      return Math.round(res);
+    }
+
+    function estimateTotalCombinations(k, maxDrops) {
+      let total = 0;
+      for (let n = 1; n <= maxDrops; n++) {
+        total += nCr(n + k - 1, k - 1);
+      }
+      return total;
+    }
+
+    /**
+     * 渲染左側 9 種基礎顏料列表
+     */
+    function renderPigmentsList() {
+      els.pigmentsList.innerHTML = pigments.map((p, idx) => `
+        <div class="flex items-center justify-between gap-2 bg-[#0b0e14] border border-slate-800 rounded-xl px-3 py-2">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <input
+              type="color"
+              value="${p.hex}"
+              data-pigment-idx="${idx}"
+              aria-label="調整 ${p.name} 色碼"
+              class="pigment-picker w-7 h-7 rounded-lg cursor-pointer bg-transparent border border-slate-700 p-0 shrink-0"
+            />
+            <div class="truncate">
+              <div class="text-xs font-medium text-slate-200 truncate">${p.pos} · ${p.name}</div>
+              <div class="text-[11px] text-slate-500 font-mono">${p.en} ${p.hex}</div>
+            </div>
+          </div>
+          <span class="w-3 h-3 rounded-full border border-white/15 shrink-0" style="background:${p.hex}"></span>
+        </div>
+      `).join('');
+
+      document.querySelectorAll('.pigment-picker').forEach(input => {
+        input.addEventListener('input', e => {
+          const idx = Number(e.target.dataset.pigmentIdx);
+          pigments[idx].hex = e.target.value.toUpperCase();
+          renderPigmentsList();
+          scheduleSearch();
+        });
+      });
+    }
+
+    /**
+     * 渲染目前選中的配方詳情、按鍵矩陣與操作步驟
+     */
+    function renderSelectedRecipe() {
+      const targetHex = normalizeHex(els.hexInput.value) || '#6C5FC3';
+      const targetRgb = hexToRgb(targetHex);
+      const targetLab = rgbToLab(targetRgb.r, targetRgb.g, targetRgb.b);
+
+      els.targetSwatch.style.backgroundColor = targetHex;
+      els.targetHexLabel.textContent = targetHex;
+      els.targetLabLabel.textContent = `L* ${targetLab.L.toFixed(1)} a* ${targetLab.a.toFixed(1)} b* ${targetLab.b.toFixed(1)}`;
+
+      const recipe = topResults[selectedRank];
+      if (!recipe) {
+        els.rankBadge.textContent = '#1 最佳配方';
+        els.deBadge.textContent = 'ΔE = --';
+        els.mixedSwatch.style.backgroundColor = 'transparent';
+        els.mixedHexLabel.textContent = '--';
+        els.mixedLabLabel.textContent = 'L* -- a* -- b* --';
+        els.summaryDrops.textContent = '總滴數: 0 · 混色數: 0';
+        els.stepsList.innerHTML = '<li class="text-slate-500">尚無配方資料</li>';
+        renderMatrix([]);
+        return;
+      }
+
+      els.rankBadge.textContent = `#${selectedRank + 1} ${selectedRank === 0 ? '最佳配方' : '候選配方'}`;
+      els.deBadge.textContent = `ΔE = ${recipe.de.toFixed(2)}`;
+      els.mixedSwatch.style.backgroundColor = recipe.mixed.hex;
+      els.mixedHexLabel.textContent = recipe.mixed.hex;
+      els.mixedLabLabel.textContent =
+        `L* ${recipe.mixed.lab.L.toFixed(1)} a* ${recipe.mixed.lab.a.toFixed(1)} b* ${recipe.mixed.lab.b.toFixed(1)}`;
+      els.summaryDrops.textContent = `總滴數: ${recipe.totalDrops} · 混色數: ${recipe.usedColors}`;
+
+      renderMatrix(recipe.counts);
+
+      // 操作步驟
+      const activeSteps = [];
+      recipe.counts.forEach((c, idx) => {
+        if (c > 0) {
+          const p = pigments[idx];
+          activeSteps.push({ pos: p.pos, name: p.name, hex: p.hex, count: c });
+        }
+      });
+
+      els.stepsList.innerHTML = activeSteps.map(s => `
+        <li>
+          點擊 <span class="text-white font-medium">${s.pos} - ${s.name}</span>
+          <span class="font-mono text-xs text-slate-400">(${s.hex})</span>
+          加入 <span class="font-mono text-indigo-300 font-semibold">${s.count} 滴</span>
+        </li>
+      `).join('') + `
+        <li class="text-slate-400 pt-1">
+          確認總滴數為 <span class="font-mono text-slate-200">${recipe.totalDrops} 滴</span> 後送出混色比對（預估 ΔE = ${recipe.de.toFixed(2)}）。
+        </li>
+      `;
+    }
+
+    /**
+     * 渲染遊戲按鍵矩陣（上排 5 鍵 / 下排 4 鍵）
+     */
+    function renderMatrix(counts) {
+      const renderTile = (p, idx) => {
+        const c = counts[idx] || 0;
+        const active = c > 0;
+        return `
+          <div class="relative rounded-xl p-2.5 border transition ${
+            active
+              ? 'bg-[#171e2e] border-indigo-400/70 ring-1 ring-indigo-400/30'
+              : 'bg-[#10151f] border-slate-800/90 opacity-65'
+          }">
+            <div class="flex items-center justify-between gap-1 mb-1.5">
+              <span class="w-4 h-4 rounded-md border border-white/20 shrink-0" style="background:${p.hex}"></span>
+              <span class="font-mono text-xs font-bold px-1.5 py-0.5 rounded ${
+                active ? 'bg-indigo-500 text-white' : 'bg-slate-800 text-slate-500'
+              }">
+                ×${c}
+              </span>
+            </div>
+            <div class="text-xs font-semibold text-white truncate">${p.name}</div>
+            <div class="text-[10px] text-slate-400 truncate">${p.pos}</div>
+          </div>
+        `;
+      };
+
+      els.topRowMatrix.innerHTML = pigments
+        .filter(p => p.row === 'top')
+        .map(p => renderTile(p, p.id))
+        .join('');
+
+      els.bottomRowMatrix.innerHTML = pigments
+        .filter(p => p.row === 'bottom')
+        .map(p => renderTile(p, p.id))
+        .join('');
+    }
+
+    /**
+     * 渲染 Top 10 排行榜
+     */
+    function renderTopList() {
+      els.resultCountTag.textContent = `${topResults.length} 筆結果`;
+      if (!topResults.length) {
+        els.topList.innerHTML = `
+          <div class="col-span-full text-center py-8 text-sm text-slate-500">
+            在目前約束條件下找不到符合的配方，請嘗試放寬總滴數或最少混色數。
+          </div>
+        `;
+        return;
+      }
+
+      els.topList.innerHTML = topResults.map((r, i) => {
+        const isSelected = i === selectedRank;
+        const chips = r.counts
+          .map((c, idx) => c > 0 ? `<span class="px-1.5 py-0.5 rounded bg-slate-800 text-slate-200 font-mono text-[11px]">${pigments[idx].name}×${c}</span>` : '')
+          .filter(Boolean)
+          .join('');
+
+        return `
+          <button
+            type="button"
+            data-rank="${i}"
+            class="recipe-card text-left rounded-xl p-3.5 border transition cursor-pointer ${
+              isSelected
+                ? 'bg-indigo-950/40 border-indigo-500 ring-1 ring-indigo-500/40'
+                : 'bg-[#0b0e14] border-slate-800 hover:border-slate-600'
+            }"
+          >
+            <div class="flex items-center justify-between gap-2 mb-2">
+              <div class="flex items-center gap-2.5">
+                <span class="font-mono text-xs font-bold text-slate-400">#${i + 1}</span>
+                <span class="w-6 h-6 rounded-lg border border-white/20 shrink-0" style="background:${r.mixed.hex}"></span>
+                <span class="font-mono text-xs font-semibold text-white">${r.mixed.hex}</span>
+              </div>
+              <span class="font-mono text-xs font-bold ${
+                r.de < 2 ? 'text-emerald-400' : r.de < 5 ? 'text-sky-300' : 'text-amber-300'
+              }">
+                ΔE ${r.de.toFixed(2)}
+              </span>
+            </div>
+            <div class="flex flex-wrap gap-1 mb-2">${chips}</div>
+            <div class="text-[11px] text-slate-500 font-mono">
+              總滴數 ${r.totalDrops} · ${r.usedColors} 色
+            </div>
+          </button>
+        `;
+      }).join('');
+
+      document.querySelectorAll('.recipe-card').forEach(btn => {
+        btn.addEventListener('click', () => {
+          selectedRank = Number(btn.dataset.rank);
+          renderTopList();
+          renderSelectedRecipe();
+        });
+      });
+    }
+
+    /**
+     * 非同步分批窮舉引擎（Stars-and-Bars 遞迴拆分）
+     */
+    function runExhaustiveSearch() {
+      const token = ++searchToken;
+      const targetHex = normalizeHex(els.hexInput.value) || '#6C5FC3';
+      els.hexInput.value = targetHex.slice(1);
+      els.colorPicker.value = targetHex;
+
+      const targetRgb = hexToRgb(targetHex);
+      const targetLab = rgbToLab(targetRgb.r, targetRgb.g, targetRgb.b);
+
+      const maxDrops = Number(els.maxDropsRange.value);
+      const minColors = Number(els.minColorsRange.value);
+      const k = pigments.length;
+      const tables = buildPigmentTables();
+
+      const totalCombos = estimateTotalCombinations(k, maxDrops);
+      els.comboCount.textContent = totalCombos.toLocaleString();
+      els.evalCount.textContent = '0';
+      els.progressBar.style.width = '0%';
+      els.statusBadge.textContent = '計算中';
+      els.statusBadge.className = 'px-2.5 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 font-medium';
+      els.statusText.textContent = `正在窮舉 1 ~ ${maxDrops} 滴（至少 ${minColors} 色）的所有組合...`;
+      els.runBtn.classList.add('running-glow');
+
+      const startTime = performance.now();
+      const candidates = [];
+      const TOP_LIMIT = 10;
+      const counts = new Array(k).fill(0);
+
+      let evaluated = 0;
+      let currentTargetN = 1;
+
+      // 產生單一總滴數 N 的所有非負整數拆分（使用 generator 方便分批讓出主執行緒）
+      function* partitions(idx, remaining, usedCount) {
+        if (idx === k - 1) {
           counts[idx] = remaining;
-          const finalColors = usedColors + (remaining > 0 ? 1 : 0);
-          if (finalColors >= minColors) {
-            const totalN = counts.reduce((a, b) => a + b, 0);
-            pushCandidate(totalN, finalColors);
+          const finalUsed = usedCount + (remaining > 0 ? 1 : 0);
+          if (finalUsed >= minColors) {
+            yield counts.slice();
           }
           counts[idx] = 0;
           return;
         }
         for (let c = 0; c <= remaining; c++) {
           counts[idx] = c;
-          dfs(idx + 1, remaining - c, usedColors + (c > 0 ? 1 : 0));
+          yield* partitions(idx + 1, remaining - c, usedCount + (c > 0 ? 1 : 0));
         }
         counts[idx] = 0;
       }
 
-      for (let n = Math.max(2, minColors); n <= maxDrops; n++) {
-        dfs(0, n, 0);
+      let gen = partitions(0, currentTargetN, 0);
+
+      function insertCandidate(entry) {
+        candidates.push(entry);
+        candidates.sort((a, b) => a.de - b.de);
+        if (candidates.length > TOP_LIMIT) {
+          candidates.length = TOP_LIMIT;
+        }
       }
 
-      return { results: topK, evaluated, elapsedMs: performance.now() - t0 };
+      function stepBatch() {
+        if (token !== searchToken) return;
+
+        const BATCH_SIZE = 18000;
+        let processedInBatch = 0;
+
+        while (processedInBatch < BATCH_SIZE) {
+          const next = gen.next();
+          if (next.done) {
+            currentTargetN++;
+            if (currentTargetN > maxDrops) {
+              // 完成
+              const elapsed = ((performance.now() - startTime) / 1000).toFixed(2);
+              topResults = candidates;
+              selectedRank = 0;
+
+              els.evalCount.textContent = evaluated.toLocaleString();
+              els.elapsedTime.textContent = `${elapsed}s`;
+              els.progressBar.style.width = '100%';
+              els.statusBadge.textContent = '已完成';
+              els.statusBadge.className = 'px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-medium';
+              els.statusText.textContent = `窮舉完成，已選出 Top ${topResults.length} 最小 ΔE 配方。`;
+              els.runBtn.classList.remove('running-glow');
+
+              renderTopList();
+              renderSelectedRecipe();
+              return;
+            }
+            gen = partitions(0, currentTargetN, 0);
+            continue;
+          }
+
+          const arr = next.value;
+          const mixed = mixCounts(arr, tables, currentTargetN);
+          const de = deltaE76(targetLab, mixed.lab);
+
+          let usedColors = 0;
+          for (let i = 0; i < arr.length; i++) if (arr[i] > 0) usedColors++;
+
+          insertCandidate({
+            counts: arr,
+            totalDrops: currentTargetN,
+            usedColors,
+            mixed,
+            de,
+          });
+
+          evaluated++;
+          processedInBatch++;
+        }
+
+        const elapsed = ((performance.now() - startTime) / 1000).toFixed(2);
+        const pct = Math.min(99, (evaluated / Math.max(1, totalCombos)) * 100);
+        els.evalCount.textContent = evaluated.toLocaleString();
+        els.elapsedTime.textContent = `${elapsed}s`;
+        els.progressBar.style.width = `${pct.toFixed(1)}%`;
+
+        requestAnimationFrame(stepBatch);
+      }
+
+      requestAnimationFrame(stepBatch);
     }
 
-    let currentResults = [];
-    let selectedIndex = 0;
+    let searchTimer = null;
+    function scheduleSearch() {
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(runExhaustiveSearch, 120);
+    }
 
-    function renderKeypad(counts) {
-      const topEl = document.getElementById('keypadTop');
-      const botEl = document.getElementById('keypadBot');
-      topEl.innerHTML = '';
-      botEl.innerHTML = '';
+    // 事件綁定
+    els.colorPicker.addEventListener('input', () => {
+      els.hexInput.value = els.colorPicker.value.slice(1).toUpperCase();
+      renderSelectedRecipe();
+      scheduleSearch();
+    });
 
-      PIGMENT_DATA.forEach((p, i) => {
-        const drops = counts ? (counts[i] || 0) : 0;
-        const div = document.createElement('div');
-        div.className = 'key';
-        div.style.background = p.hex;
-        div.style.color = p.id === 7 || p.id === 0 ? '#111318' : '#ffffff';
-        div.style.textShadow = p.id === 7 || p.id === 0 ? 'none' : '0 1px 2px rgba(0,0,0,0.75)';
-        div.innerHTML = `
-          <div class="pos">${p.pos}</div>
-          <div class="name">${p.name}</div>
-          <div class="drops">${drops > 0 ? '× ' + drops : '0'}</div>
-        `;
-        (p.row === 'top' ? topEl : botEl).appendChild(div);
+    els.hexInput.addEventListener('input', () => {
+      const normalized = normalizeHex(els.hexInput.value);
+      if (normalized) {
+        els.colorPicker.value = normalized;
+        renderSelectedRecipe();
+        scheduleSearch();
+      }
+    });
+
+    els.randomBtn.addEventListener('click', () => {
+      const randHex = rgbToHex(
+        Math.floor(Math.random() * 256),
+        Math.floor(Math.random() * 256),
+        Math.floor(Math.random() * 256)
+      );
+      els.hexInput.value = randHex.slice(1);
+      els.colorPicker.value = randHex;
+      runExhaustiveSearch();
+    });
+
+    els.runBtn.addEventListener('click', runExhaustiveSearch);
+
+    els.maxDropsRange.addEventListener('input', () => {
+      els.maxDropsVal.textContent = els.maxDropsRange.value;
+      scheduleSearch();
+    });
+
+    els.minColorsRange.addEventListener('input', () => {
+      els.minColorsVal.textContent = els.minColorsRange.value;
+      scheduleSearch();
+    });
+
+    els.resetParamsBtn.addEventListener('click', () => {
+      els.maxDropsRange.value = 10;
+      els.maxDropsVal.textContent = '10';
+      els.minColorsRange.value = 2;
+      els.minColorsVal.textContent = '2';
+      runExhaustiveSearch();
+    });
+
+    els.resetPigmentsBtn.addEventListener('click', () => {
+      pigments = DEFAULT_PIGMENTS.map(p => ({ ...p }));
+      renderPigmentsList();
+      runExhaustiveSearch();
+    });
+
+    els.copyStepsBtn.addEventListener('click', () => {
+      const recipe = topResults[selectedRank];
+      if (!recipe) return;
+      const targetHex = normalizeHex(els.hexInput.value) || '#6C5FC3';
+      const lines = [
+        `目標色碼：${targetHex}（預估混合色：${recipe.mixed.hex}，ΔE = ${recipe.de.toFixed(2)}，總滴數 ${recipe.totalDrops}）`,
+      ];
+      let stepNo = 1;
+      recipe.counts.forEach((c, idx) => {
+        if (c > 0) {
+          const p = pigments[idx];
+          lines.push(`${stepNo++}. 點擊 ${p.pos} - ${p.name} 加入 ${c} 滴`);
+        }
       });
-    }
+      const text = lines.join('\n');
 
-    function selectResult(idx) {
-      const item = currentResults[idx];
-      if (!item) return;
-      selectedIndex = idx;
+      const fallbackCopy = () => {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        try { document.execCommand('copy'); } catch (_) {}
+        document.body.removeChild(ta);
+      };
 
-      const targetHex = document.getElementById('hexInput').value.trim().toUpperCase();
-      document.getElementById('targetSwatch').style.background = targetHex;
-      document.getElementById('targetHexLabel').textContent = targetHex;
-      document.getElementById('predSwatch').style.background = item.predHex;
-      document.getElementById('predHexLabel').textContent = item.predHex;
-
-      const deEl = document.getElementById('kpiDe');
-      deEl.textContent = item.de.toFixed(2);
-      deEl.className = 'v ' + (item.de < 2 ? 'badge-good' : item.de < 6 ? 'badge-warn' : '');
-
-      document.getElementById('kpiDrops').textContent = `${item.totalN} 滴 / ${item.colorCount} 色`;
-
-      const lines = item.recipe.map((r, i) => `${i + 1}. 點擊 ${r.pigment.pos} - ${r.pigment.name} (${r.pigment.en}) 加入 ${r.drops} 滴`);
-      lines.push(`${item.recipe.length + 1}. 確認總滴數為 ${item.totalN} 滴後送出混色比對（預估 ${item.predHex}，ΔE ${item.de.toFixed(2)}）。`);
-      document.getElementById('stepsBox').textContent = lines.join('
-');
-
-      renderKeypad(item.counts);
-
-      const tbody = document.getElementById('resultBody');
-      tbody.innerHTML = '';
-      currentResults.forEach((r, i) => {
-        const tr = document.createElement('tr');
-        if (i === idx) tr.className = 'active-row';
-        const pills = r.recipe.map((x) => `<span class="pill"><span class="mini-swatch" style="background:${x.pigment.hex}"></span>${x.pigment.name} ×${x.drops}</span>`).join('');
-        tr.innerHTML = `
-          <td>${i + 1}</td>
-          <td><strong>${r.de.toFixed(2)}</strong></td>
-          <td><span class="mini-swatch" style="background:${r.predHex}"></span>${r.predHex}</td>
-          <td>${r.totalN} / ${r.colorCount}</td>
-          <td>${pills}</td>
-        `;
-        tr.addEventListener('click', () => selectResult(i));
-        tbody.appendChild(tr);
-      });
-    }
-
-    function runCalc() {
-      let hex = document.getElementById('hexInput').value.trim();
-      if (!hex.startsWith('#')) hex = '#' + hex;
-      const rgb = hexToRgb(hex);
-      if (!rgb) {
-        alert('請輸入有效的 6 碼 Hex 色碼，例如 #6C5FC3');
-        return;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).catch(fallbackCopy);
+      } else {
+        fallbackCopy();
       }
-      hex = hex.toUpperCase();
-      document.getElementById('hexInput').value = hex;
-      document.getElementById('colorPicker').value = hex;
 
-      const maxDrops = Math.max(2, Math.min(14, parseInt(document.getElementById('maxDrops').value, 10) || 10));
-      const minColors = Math.max(2, Math.min(9, parseInt(document.getElementById('minColors').value, 10) || 2));
-
-      const { results, evaluated, elapsedMs } = solveExhaustive(rgb, maxDrops, minColors);
-      currentResults = results;
-      document.getElementById('kpiTime').textContent = `${elapsedMs.toFixed(1)} ms`;
-      document.getElementById('searchMeta').textContent = `已窮舉評估 ${evaluated.toLocaleString()} 組合法配方（N = ${Math.max(2, minColors)}..${maxDrops}，至少 ${minColors} 色）`;
-      selectResult(0);
-    }
-
-    document.getElementById('calcBtn').addEventListener('click', runCalc);
-    document.getElementById('colorPicker').addEventListener('input', (e) => {
-      document.getElementById('hexInput').value = e.target.value.toUpperCase();
-      runCalc();
-    });
-    document.getElementById('hexInput').addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') runCalc();
-    });
-    document.getElementById('copyBtn').addEventListener('click', async () => {
-      const text = document.getElementById('stepsBox').textContent;
-      try {
-        await navigator.clipboard.writeText(text);
-        const btn = document.getElementById('copyBtn');
-        const orig = btn.textContent;
-        btn.textContent = '已複製！';
-        setTimeout(() => { btn.textContent = orig; }, 1200);
-      } catch {
-        alert('無法自動複製，請手動選取操作步驟文字。');
-      }
+      els.copyToast.classList.remove('hidden');
+      setTimeout(() => els.copyToast.classList.add('hidden'), 2000);
     });
 
-    renderKeypad(null);
-    runCalc();
+    // 初始化
+    renderPigmentsList();
+    renderSelectedRecipe();
+    runExhaustiveSearch();
   </script>
 </body>
 </html>
